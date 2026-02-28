@@ -1,12 +1,12 @@
 <?php
 
-namespace VendorName\Skeleton\Commands;
+namespace MuhammadKazimSadiq\FilamentVideoImporter\Commands;
 
 use Illuminate\Console\Command;
 
-class SkeletonCommand extends Command
+class FilamentVideoImporterCommand extends Command
 {
-    public $signature = 'skeleton';
+    public $signature = 'filament-video-importer';
 
     public $description = 'My command';
 
