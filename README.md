@@ -14,7 +14,7 @@ It features a modern, user-friendly 4-step wizard with field mapping intelligenc
 
 - **Multi-Platform**: Full support for YouTube, Vimeo, and Bunny.net (Stream).
 - **Flexible Fetching**: Import entire playlists, folders, or specific video IDs.
-- **Smart Mapping**: Automatically map API fields (Title, Duration, URL, etc.) to your custom database columns.
+- **Custom Mapping**: Customize mapping of API fields (Title, Duration, URL, etc.) to your custom database columns.
 - **Background Imports**: Native support for **Laravel Queues** via a simple `->queue()` method.
 
 ---
@@ -27,15 +27,7 @@ Install the package via composer:
 composer require muhammadkazimsadiq/filament-video-importer
 ```
 
-### 1. Migrations
-Publish and run the migrations:
-
-```bash
-php artisan vendor:publish --tag="filament-video-importer-migrations"
-php artisan migrate
-```
-
-### 2. Configuration
+### 1. Configuration
 Publish the configuration file:
 
 ```bash
@@ -95,16 +87,9 @@ php artisan vendor:publish --tag="filament-video-importer-translations"
 
 ---
 
-## 🧪 Testing
-
-```bash
-composer test
-```
-
 ## 🤝 Credits
 
 - [Muhammad Kazim](https://github.com/MuhammadKazimSadiq)
-- [All Contributors](../../contributors)
 
 ## 📄 License
 
