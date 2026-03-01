@@ -37,6 +37,8 @@ return [
                 'videos' => [
                     'label' => 'Select Videos',
                     'fields' => [
+                        'search' => 'Search videos...',
+                        'preview' => 'Preview',
                         'videos' => 'Videos to Import',
                     ],
                 ],

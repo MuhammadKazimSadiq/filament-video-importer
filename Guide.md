@@ -34,3 +34,22 @@ return [
     ],
 ];
 ```
+
+## Usage
+
+Register the action in your Filament Resource or Page:
+
+```php
+use MuhammadKazimSadiq\FilamentVideoImporter\Actions\ImportVideosAction;
+
+ImportVideosAction::make()
+    ->queue() // Optional: Enable background processing
+```
+
+## Features
+
+- **YouTube Integration**: Fetch from channel discover or direct playlist ID.
+- **Queue Support**: Large imports can be offloaded to Laravel queues via `->queue()`.
+- **Live Search**: Filter through large video lists instantly using the search box.
+- **Premium Preview**: Watch videos in a sleek, glassmorphic modal before importing.
+- **Smart Caching**: Session-based caching for API results to ensure a snappy UI.

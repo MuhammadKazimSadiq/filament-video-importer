@@ -13,12 +13,22 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Schema;
+use MuhammadKazimSadiq\FilamentVideoImporter\Jobs\ImportVideosJob;
 use MuhammadKazimSadiq\FilamentVideoImporter\Providers\BunnyProvider;
 use MuhammadKazimSadiq\FilamentVideoImporter\Providers\VimeoProvider;
 use MuhammadKazimSadiq\FilamentVideoImporter\Providers\YouTubeProvider;
+use Illuminate\Support\HtmlString;
 
 class ImportVideosAction extends Action
 {
+    protected bool $shouldQueue = false;
+
+    public function queue(bool $condition = true): static
+    {
+        $this->shouldQueue = $condition;
+
+        return $this;
+    }
     public static function getDefaultName(): ?string
     {
         return 'import_videos';
@@ -40,6 +50,7 @@ class ImportVideosAction extends Action
                 $this->getVideosStep(),
                 $this->getMappingStep(),
             ])
+            ->modalContent(view('filament-video-importer::preview-modal'))
             ->action(function (array $data) {
                 $this->importVideos($data);
             });
@@ -163,12 +174,20 @@ class ImportVideosAction extends Action
         return Step::make('videos')
             ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.videos.label'))
             ->schema([
+                TextInput::make('video_search')
+                    ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.videos.fields.search'))
+                    ->placeholder(__('filament-video-importer::video-importer.actions.import_videos.wizard.videos.fields.search'))
+                    ->prefixIcon('heroicon-m-magnifying-glass')
+                    ->live()
+                    ->afterStateUpdated(fn (Set $set, Get $get) => $set('selected_videos', $get('selected_videos'))), // Trigger refresh
+
                 CheckboxList::make('selected_videos')
                     ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.videos.fields.videos'))
                     ->options(function (Get $get) {
                         $platform = $get('platform');
                         $fetchType = $get('fetch_type');
                         $singleIds = $get('single_video_ids');
+                        $search = $get('video_search');
                         
                         // Resolve the correct source ID based on the YouTube discovery logic or direct input
                         $source = $get('source_identifier');
@@ -225,26 +244,45 @@ class ImportVideosAction extends Action
                             session()->put('filament_video_importer_data', $videos);
                         }
 
-                        return collect($videos)->mapWithKeys(function ($video) {
-                            $duration = $video['duration'] ? gmdate("H:i:s", (int) $video['duration']) : null;
-                            $durationLabel = $duration ? "<span class='text-xs text-gray-400'>{$duration}</span>" : "";
-                            
-                            $label = "<div class='flex items-center gap-3 p-2 transition-all duration-200 hover:bg-gray-50/50 rounded-lg group border border-transparent hover:border-gray-100'>
-                                <div class='relative shrink-0'>
-                                    <img src='{$video['thumbnail']}' class='w-20 h-12 object-cover rounded shadow-sm' />
-                                    <div class='absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity rounded'></div>
-                                </div>
-                                <div class='flex flex-col min-w-0 flex-1'>
-                                    <div class='flex items-center justify-between gap-4'>
-                                        <span class='font-medium text-[13px] truncate leading-tight'>{$video['title']}</span>
-                                        {$durationLabel}
-                                    </div>
-                                    <span class='text-[10px] text-gray-400 mt-1 truncate'>Id: {$video['id']}</span>
-                                </div>
-                            </div>";
+                        return collect($videos)
+                            ->filter(function ($video) use ($search) {
+                                if (! $search) return true;
+                                return str_contains(strtolower($video['title']), strtolower($search)) || 
+                                       str_contains(strtolower($video['id']), strtolower($search));
+                            })
+                            ->mapWithKeys(function ($video) {
+                                $duration = $video['duration'] ? gmdate("H:i:s", (int) $video['duration']) : null;
+                                $durationLabel = $duration ? "<span class='text-xs text-gray-400'>{$duration}</span>" : "";
+                                
+                                $previewIcon = '<button type="button" 
+                                    x-on:click.stop.prevent="$dispatch(\'open-video-preview\', { url: \'' . ($video['embed_url'] ?? $video['url']) . '\', title: \'' . addslashes($video['title']) . '\' })"
+                                    class="p-1.5 hover:bg-primary-50 rounded-full text-primary-600 transition-colors group/preview"
+                                    title="' . __('filament-video-importer::video-importer.actions.import_videos.wizard.videos.fields.preview') . '">
+                                    <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.644C3.301 7.823 6.96 5 11 5s7.699 2.823 8.964 7.036a1.012 1.012 0 0 1 0 .644C18.699 16.177 15.04 19 11 19s-7.699-2.823-8.964-7.036Z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                    </svg>
+                                </button>';
 
-                            return [$video['id'] => $label];
-                        })->toArray();
+                                $label = "<div class='flex items-center gap-3 p-2 transition-all duration-200 hover:bg-gray-50/50 rounded-lg group border border-transparent hover:border-gray-100 w-full'>
+                                    <div class='relative shrink-0'>
+                                        <img src='{$video['thumbnail']}' class='w-20 h-12 object-cover rounded shadow-sm' />
+                                        <div class='absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity rounded'></div>
+                                    </div>
+                                    <div class='flex flex-col min-w-0 flex-1'>
+                                        <div class='flex items-center justify-between gap-4'>
+                                            <span class='font-medium text-[13px] truncate leading-tight'>{$video['title']}</span>
+                                            {$durationLabel}
+                                        </div>
+                                        <div class='flex items-center justify-between mt-1'>
+                                            <span class='text-[10px] text-gray-400 truncate'>Id: {$video['id']}</span>
+                                            {$previewIcon}
+                                        </div>
+                                    </div>
+                                </div>";
+
+                                return [$video['id'] => new HtmlString($label)];
+                            })->toArray();
                     })
                     ->allowHtml()
                     ->required()
@@ -344,38 +382,54 @@ class ImportVideosAction extends Action
         $modelClass = config('video-importer.model');
         $importedCount = 0;
 
-        foreach ($videosData as $video) {
-            if (! in_array($video['id'], $selectedIds)) {
-                continue;
+        if ($this->shouldQueue) {
+            ImportVideosJob::dispatch(
+                $platform,
+                $selectedIds,
+                $mapping,
+                $videosData,
+                $modelClass,
+                auth()->id()
+            );
+
+            Notification::make()
+                ->title('Import started in background')
+                ->info()
+                ->send();
+        } else {
+            foreach ($videosData as $video) {
+                if (! in_array($video['id'], $selectedIds)) {
+                    continue;
+                }
+
+                $importData = [
+                    'platform' => $platform,
+                ];
+
+                foreach ($mapping as $map) {
+                    $dbCol = $map['database_column'];
+                    $apiField = $map['api_field'];
+                    $importData[$dbCol] = $video[$apiField] ?? null;
+                }
+
+                $externalIdCol = collect($mapping)->firstWhere('api_field', 'id')['database_column'] ?? 'external_id';
+                
+                $query = $modelClass::where('platform', $platform);
+                if (isset($importData[$externalIdCol])) {
+                    $query->where($externalIdCol, $importData[$externalIdCol]);
+                }
+
+                if (! $query->exists()) {
+                    $modelClass::create($importData);
+                    $importedCount++;
+                }
             }
 
-            $importData = [
-                'platform' => $platform,
-            ];
-
-            foreach ($mapping as $map) {
-                $dbCol = $map['database_column'];
-                $apiField = $map['api_field'];
-                $importData[$dbCol] = $video[$apiField] ?? null;
-            }
-
-            $externalIdCol = collect($mapping)->firstWhere('api_field', 'id')['database_column'] ?? 'external_id';
-            
-            $query = $modelClass::where('platform', $platform);
-            if (isset($importData[$externalIdCol])) {
-                $query->where($externalIdCol, $importData[$externalIdCol]);
-            }
-
-            if (! $query->exists()) {
-                $modelClass::create($importData);
-                $importedCount++;
-            }
+            Notification::make()
+                ->title(__('filament-video-importer::video-importer.actions.import_videos.notifications.imported', ['count' => $importedCount]))
+                ->success()
+                ->send();
         }
-
-        Notification::make()
-            ->title(__('filament-video-importer::video-importer.actions.import_videos.notifications.imported', ['count' => $importedCount]))
-            ->success()
-            ->send();
 
         session()->forget('filament_video_importer_data');
     }

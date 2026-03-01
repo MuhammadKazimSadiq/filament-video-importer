@@ -67,14 +67,16 @@ class YouTubeProvider extends AbstractProvider
         if (! $item) return null;
 
         $snippet = $item['snippet'];
+        $contentDetails = $item['contentDetails'] ?? null;
 
         return [
             'id' => $id,
             'title' => $snippet['title'] ?? '',
             'description' => $snippet['description'] ?? '',
-            'thumbnail' => $snippet['thumbnails']['high']['url'] ?? ($snippet['thumbnails']['default']['url'] ?? ''),
+            'thumbnail' => $snippet['thumbnails']['medium']['url'] ?? ($snippet['thumbnails']['default']['url'] ?? ''),
             'url' => "https://www.youtube.com/watch?v={$id}",
-            'duration' => 0, // Duration parsing is complex from ISO 8601
+            'embed_url' => "https://www.youtube.com/embed/{$id}",
+            'duration' => $contentDetails ? $this->parseDuration($contentDetails['duration']) : 0,
             'platform' => 'youtube',
             'metadata' => $item,
         ];
@@ -105,22 +107,37 @@ class YouTubeProvider extends AbstractProvider
 
             $data = $response->json();
             $items = $data['items'] ?? [];
+            if (empty($items)) break;
+
+            $videoIds = collect($items)->map(fn ($item) => $item['snippet']['resourceId']['videoId'] ?? '')->filter()->implode(',');
+
+            // Batch fetch durations and optimized thumbnails
+            $detailsResponse = Http::get('https://www.googleapis.com/youtube/v3/videos', [
+                'part' => 'snippet,contentDetails',
+                'id' => $videoIds,
+                'key' => $apiKey,
+            ]);
+
+            $detailsData = $detailsResponse->successful() ? collect($detailsResponse->json()['items'] ?? [])->keyBy('id') : collect();
 
             foreach ($items as $item) {
                 $snippet = $item['snippet'] ?? null;
                 if (! $snippet) continue;
 
                 $videoId = $snippet['resourceId']['videoId'] ?? '';
+                $videoDetails = $detailsData->get($videoId);
+                $videoSnippet = $videoDetails['snippet'] ?? $snippet;
                 
                 $allItems[] = [
                     'id' => $videoId,
-                    'title' => $snippet['title'] ?? '',
-                    'description' => $snippet['description'] ?? '',
-                    'thumbnail' => $snippet['thumbnails']['high']['url'] ?? ($snippet['thumbnails']['default']['url'] ?? ''),
+                    'title' => $videoSnippet['title'] ?? '',
+                    'description' => $videoSnippet['description'] ?? '',
+                    'thumbnail' => $videoSnippet['thumbnails']['medium']['url'] ?? ($videoSnippet['thumbnails']['default']['url'] ?? ''),
                     'url' => "https://www.youtube.com/watch?v={$videoId}",
-                    'duration' => 0, // YouTube playlistItems doesn't return duration. Need 'videos' endpoint for that.
+                    'embed_url' => "https://www.youtube.com/embed/{$videoId}",
+                    'duration' => isset($videoDetails['contentDetails']['duration']) ? $this->parseDuration($videoDetails['contentDetails']['duration']) : 0,
                     'platform' => 'youtube',
-                    'metadata' => $item,
+                    'metadata' => $videoDetails ?? $item,
                 ];
             }
 
@@ -156,7 +173,16 @@ class YouTubeProvider extends AbstractProvider
         if (! $channelId) {
             throw new Exception('Channel not found on YouTube.');
         }
-
         return $channelId;
+    }
+    
+    protected function parseDuration(string $duration): int
+    {
+        try {
+            $interval = new \DateInterval($duration);
+            return ($interval->h * 3600) + ($interval->i * 60) + $interval->s;
+        } catch (\Exception $e) {
+            return 0;
+        }
     }
 }

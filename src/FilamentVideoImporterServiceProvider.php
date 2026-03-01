@@ -14,6 +14,7 @@ class FilamentVideoImporterServiceProvider extends PackageServiceProvider
         $package
             ->name(static::$name)
             ->hasConfigFile('video-importer')
-            ->hasTranslations();
+            ->hasTranslations()
+            ->hasViews();
     }
 }

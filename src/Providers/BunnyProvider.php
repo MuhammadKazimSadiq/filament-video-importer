@@ -44,7 +44,7 @@ class BunnyProvider extends AbstractProvider
             $page++;
         } while (! empty($items));
 
-        return array_map(fn ($video) => $this->mapVideo($video), $videos);
+        return array_map(fn ($video) => $this->mapVideo($video, $libraryId), $videos);
     }
 
     public function getVideo(string $id): ?array
@@ -60,17 +60,18 @@ class BunnyProvider extends AbstractProvider
 
         if ($response->failed()) return null;
 
-        return $this->mapVideo($response->json());
+        return $this->mapVideo($response->json(), $libraryId);
     }
 
-    protected function mapVideo(array $video): array
+    protected function mapVideo(array $video, string $libraryId): array
     {
         return [
             'id' => $video['guid'] ?? '',
             'title' => $video['title'] ?? '',
             'description' => $video['description'] ?? null,
-            'thumbnail' => "https://bunnycdn.com/thumbnail/{$video['thumbnailFileName']}",
+            'thumbnail' => "https://vz-{$libraryId}.b-cdn.net/{$video['guid']}/thumbnail.jpg?width=640",
             'url' => "https://video.bunnycdn.com/video/{$video['guid']}",
+            'embed_url' => "https://iframe.mediadelivery.net/embed/{$libraryId}/{$video['guid']}",
             'duration' => $video['length'] ?? 0,
             'platform' => 'bunny',
             'metadata' => $video,

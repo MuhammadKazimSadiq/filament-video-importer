@@ -87,8 +87,10 @@ class VimeoProvider extends AbstractProvider
         
         $thumbnail = null;
         if (! empty($video['pictures']['sizes'])) {
-            $largestSize = end($video['pictures']['sizes']);
-            $thumbnail = $largestSize['link'] ?? null;
+            // Find a size closest to 640px width for optimal list performance
+            $optimizedSize = collect($video['pictures']['sizes'])->first(fn ($size) => $size['width'] >= 640) 
+                ?? end($video['pictures']['sizes']);
+            $thumbnail = $optimizedSize['link'] ?? null;
         }
         $thumbnail = $thumbnail ?? ($video['pictures']['base_link'] ?? null);
 
@@ -98,6 +100,7 @@ class VimeoProvider extends AbstractProvider
             'description' => $video['description'] ?? '',
             'thumbnail' => $thumbnail,
             'url' => $video['link'] ?? "https://vimeo.com/{$externalId}",
+            'embed_url' => $video['player_embed_url'] ?? "https://player.vimeo.com/video/{$externalId}",
             'duration' => $video['duration'] ?? 0,
             'platform' => 'vimeo',
             'metadata' => $video,
