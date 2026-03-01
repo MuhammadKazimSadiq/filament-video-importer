@@ -5,8 +5,9 @@ namespace MuhammadKazimSadiq\FilamentVideoImporter\Actions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Components\Utilities\Get;
@@ -50,7 +51,6 @@ class ImportVideosAction extends Action
                 $this->getVideosStep(),
                 $this->getMappingStep(),
             ])
-            ->modalContent(view('filament-video-importer::preview-modal'))
             ->action(function (array $data) {
                 $this->importVideos($data);
             });
@@ -254,30 +254,14 @@ class ImportVideosAction extends Action
                                 $duration = $video['duration'] ? gmdate("H:i:s", (int) $video['duration']) : null;
                                 $durationLabel = $duration ? "<span class='text-xs text-gray-400'>{$duration}</span>" : "";
                                 
-                                $previewIcon = '<button type="button" 
-                                    x-on:click.stop.prevent="$dispatch(\'open-video-preview\', { url: \'' . ($video['embed_url'] ?? $video['url']) . '\', title: \'' . addslashes($video['title']) . '\' })"
-                                    class="p-1.5 hover:bg-primary-50 rounded-full text-primary-600 transition-colors group/preview"
-                                    title="' . __('filament-video-importer::video-importer.actions.import_videos.wizard.videos.fields.preview') . '">
-                                    <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.644C3.301 7.823 6.96 5 11 5s7.699 2.823 8.964 7.036a1.012 1.012 0 0 1 0 .644C18.699 16.177 15.04 19 11 19s-7.699-2.823-8.964-7.036Z" />
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                                    </svg>
-                                </button>';
-
-                                $label = "<div class='flex items-center gap-3 p-2 transition-all duration-200 hover:bg-gray-50/50 rounded-lg group border border-transparent hover:border-gray-100 w-full'>
-                                    <div class='relative shrink-0'>
-                                        <img src='{$video['thumbnail']}' class='w-20 h-12 object-cover rounded shadow-sm' />
-                                        <div class='absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity rounded'></div>
-                                    </div>
+                                $label = "<div class='flex items-center gap-3 p-1 w-full'>
+                                    <img src='{$video['thumbnail']}' class='w-16 h-10 object-cover rounded shadow-sm shrink-0' />
                                     <div class='flex flex-col min-w-0 flex-1'>
-                                        <div class='flex items-center justify-between gap-4'>
-                                            <span class='font-medium text-[13px] truncate leading-tight'>{$video['title']}</span>
+                                        <div class='flex items-center justify-between gap-2'>
+                                            <span class='font-medium text-[12px] truncate'>{$video['title']}</span>
                                             {$durationLabel}
                                         </div>
-                                        <div class='flex items-center justify-between mt-1'>
-                                            <span class='text-[10px] text-gray-400 truncate'>Id: {$video['id']}</span>
-                                            {$previewIcon}
-                                        </div>
+                                        <span class='text-[10px] text-gray-400 truncate'>Id: {$video['id']}</span>
                                     </div>
                                 </div>";
 
@@ -302,9 +286,13 @@ class ImportVideosAction extends Action
     {
         return Step::make('mapping')
             ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.label'))
-            ->schema([
-                Repeater::make('mapping')
-                    ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.mapping'))
+                ->schema([
+                    Repeater::make('mapping')
+                        ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.mapping'))
+                        ->table([
+                            TableColumn::make(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.database_column')),
+                            TableColumn::make(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.api_field')),
+                        ])
                     ->schema([
                         Select::make('database_column')
                             ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.database_column'))
@@ -321,14 +309,17 @@ class ImportVideosAction extends Action
                     ->extraAttributes([
                         'class' => 'max-h-[50vh] overflow-y-auto px-2 py-1',
                     ])
-                    ->default([
-                        ['database_column' => 'title', 'api_field' => 'title'],
-                        ['database_column' => 'description', 'api_field' => 'description'],
-                        ['database_column' => 'external_id', 'api_field' => 'id'],
-                        ['database_column' => 'url', 'api_field' => 'url'],
-                        ['database_column' => 'thumbnail', 'api_field' => 'thumbnail'],
-                        ['database_column' => 'duration', 'api_field' => 'duration'],
-                    ]),
+                    ->default(function () {
+                        $configMapping = config('video-importer.mapping', []);
+                        
+                        return collect($configMapping)
+                            ->map(fn ($dbCol, $apiField) => [
+                                'database_column' => $dbCol,
+                                'api_field' => $apiField,
+                            ])
+                            ->values()
+                            ->toArray();
+                    }),
             ]);
     }
 
@@ -397,29 +388,60 @@ class ImportVideosAction extends Action
                 ->info()
                 ->send();
         } else {
+            $mappingConfig = config('video-importer.mapping', []);
+            $platformCol = $mappingConfig['platform'] ?? null;
+            $idField = $mappingConfig['id'] ?? 'id';
+
+            $modelInstance = new $modelClass;
+            $table = $modelInstance->getTable();
+            $connection = $modelInstance->getConnectionName();
+            $schema = Schema::connection($connection);
+
             foreach ($videosData as $video) {
                 if (! in_array($video['id'], $selectedIds)) {
                     continue;
                 }
 
-                $importData = [
-                    'platform' => $platform,
-                ];
+                $importData = [];
 
                 foreach ($mapping as $map) {
-                    $dbCol = $map['database_column'];
-                    $apiField = $map['api_field'];
+                    $dbCol = $map['database_column'] ?? null;
+                    $apiField = $map['api_field'] ?? null;
+
+                    if (! is_string($dbCol) || empty($dbCol) || ! is_string($apiField) || empty($apiField)) {
+                        continue;
+                    }
+
                     $importData[$dbCol] = $video[$apiField] ?? null;
                 }
 
-                $externalIdCol = collect($mapping)->firstWhere('api_field', 'id')['database_column'] ?? 'external_id';
-                
-                $query = $modelClass::where('platform', $platform);
-                if (isset($importData[$externalIdCol])) {
-                    $query->where($externalIdCol, $importData[$externalIdCol]);
+                // Platform helper: Only add if it's a valid string and exists in the table structure
+                if (is_string($platformCol) && ! empty($platformCol) && ! isset($importData[$platformCol])) {
+                    if ($schema->hasColumn($table, $platformCol)) {
+                        $importData[$platformCol] = $platform;
+                    }
                 }
 
-                if (! $query->exists()) {
+                // Detect ID column from active mapping
+                $idMap = collect($mapping)->firstWhere('api_field', $idField);
+                $externalIdCol = $idMap['database_column'] ?? null;
+                
+                $query = $modelClass::query();
+                $hasUniqueFilters = false;
+                
+                // Apply platform filter only if column exists
+                if (is_string($platformCol) && ! empty($platformCol) && $schema->hasColumn($table, $platformCol)) {
+                    $query->where($platformCol, $platform);
+                    $hasUniqueFilters = true;
+                }
+
+                // Apply ID filter only if column exists and we have data for it
+                if (is_string($externalIdCol) && ! empty($externalIdCol) && $schema->hasColumn($table, $externalIdCol) && isset($importData[$externalIdCol])) {
+                    $query->where($externalIdCol, $importData[$externalIdCol]);
+                    $hasUniqueFilters = true;
+                }
+
+                if (! $hasUniqueFilters || ! $query->exists()) {
                     $modelClass::create($importData);
                     $importedCount++;
                 }

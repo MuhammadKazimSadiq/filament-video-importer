@@ -1,87 +1,111 @@
-# This is my package filament-video-importer
+# Filament Video Importer
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/muhammadkazimsadiq/filament-video-importer.svg?style=flat-square)](https://packagist.org/packages/muhammadkazimsadiq/filament-video-importer)
-[![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/muhammadkazimsadiq/filament-video-importer/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/muhammadkazimsadiq/filament-video-importer/actions?query=workflow%3Arun-tests+branch%3Amain)
-[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/muhammadkazimsadiq/filament-video-importer/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/muhammadkazimsadiq/filament-video-importer/actions?query=workflow%3A"Fix+PHP+code+styling"+branch%3Amain)
 [![Total Downloads](https://img.shields.io/packagist/dt/muhammadkazimsadiq/filament-video-importer.svg?style=flat-square)](https://packagist.org/packages/muhammadkazimsadiq/filament-video-importer)
+[![License](https://img.shields.io/packagist/l/muhammadkazimsadiq/filament-video-importer.svg?style=flat-square)](https://packagist.org/packages/muhammadkazimsadiq/filament-video-importer)
 
+The **Filament Video Importer** is a filament plugin that allows you to seamlessly import videos from **YouTube**, **Vimeo**, and **Bunny.net** directly into your Laravel database. 
 
+It features a modern, user-friendly 4-step wizard with field mapping intelligence and field discovery.
 
-This is where your description should go. Limit it to a paragraph or two. Consider adding a small example.
+---
 
-## Installation
+## 🚀 Key Features
 
-You can install the package via composer:
+- **Multi-Platform**: Full support for YouTube, Vimeo, and Bunny.net (Stream).
+- **Flexible Fetching**: Import entire playlists, folders, or specific video IDs.
+- **Smart Mapping**: Automatically map API fields (Title, Duration, URL, etc.) to your custom database columns.
+- **Background Imports**: Native support for **Laravel Queues** via a simple `->queue()` method.
+
+---
+
+## 📦 Installation
+
+Install the package via composer:
 
 ```bash
 composer require muhammadkazimsadiq/filament-video-importer
 ```
 
-> [!IMPORTANT]
-> If you have not set up a custom theme and are using Filament Panels follow the instructions in the [Filament Docs](https://filamentphp.com/docs/4.x/styling/overview#creating-a-custom-theme) first.
-
-After setting up a custom theme add the plugin's views to your theme css file or your app's css file if using the standalone packages.
-
-```css
-@source '../../../../vendor/muhammadkazimsadiq/filament-video-importer/resources/**/*.blade.php';
-```
-
-You can publish and run the migrations with:
+### 1. Migrations
+Publish and run the migrations:
 
 ```bash
 php artisan vendor:publish --tag="filament-video-importer-migrations"
 php artisan migrate
 ```
 
-You can publish the config file with:
+### 2. Configuration
+Publish the configuration file:
 
 ```bash
 php artisan vendor:publish --tag="filament-video-importer-config"
 ```
 
-Optionally, you can publish the views using
+---
+
+## ⚙️ Configuration
+
+### API Keys
+Add your credentials to your `.env` file:
+
+```env
+YOUTUBE_API_KEY=your_youtube_key
+VIMEO_ACCESS_TOKEN=your_vimeo_token
+BUNNY_API_KEY=your_bunny_key
+BUNNY_LIBRARY_ID=your_bunny_library_id
+```
+
+### Map Your Model
+In `config/video-importer.php`, set the model where videos should be imported:
+
+```php
+'model' => \App\Models\Video::class,
+```
+
+---
+
+## 🛠️ Usage
+
+Register the `ImportVideosAction` in your Filament Resource's `headerActions()` or inside any Table/Page action list.
+
+```php
+use MuhammadKazimSadiq\FilamentVideoImporter\Actions\ImportVideosAction;
+
+public static function table(Table $table): Table
+{
+    return $table
+        ->headerActions([
+            ImportVideosAction::make()
+                ->label('Import Videos')
+                ->queue(), // Enable background processing (Recommended for large playlists)
+        ]);
+}
+```
+
+---
+
+## 🌍 Translations
+
+The plugin supports multi-language setups. You can publish translations to customize them:
 
 ```bash
-php artisan vendor:publish --tag="filament-video-importer-views"
+php artisan vendor:publish --tag="filament-video-importer-translations"
 ```
 
-This is the contents of the published config file:
+---
 
-```php
-return [
-];
-```
-
-## Usage
-
-```php
-$filamentVideoImporter = new MuhammadKazimSadiq\FilamentVideoImporter();
-echo $filamentVideoImporter->echoPhrase('Hello, MuhammadKazimSadiq!');
-```
-
-## Testing
+## 🧪 Testing
 
 ```bash
 composer test
 ```
 
-## Changelog
-
-Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.
-
-## Contributing
-
-Please see [CONTRIBUTING](.github/CONTRIBUTING.md) for details.
-
-## Security Vulnerabilities
-
-Please review [our security policy](.github/SECURITY.md) on how to report security vulnerabilities.
-
-## Credits
+## 🤝 Credits
 
 - [Muhammad Kazim](https://github.com/MuhammadKazimSadiq)
 - [All Contributors](../../contributors)
 
-## License
+## 📄 License
 
 The MIT License (MIT). Please see [License File](LICENSE.md) for more information.

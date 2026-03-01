@@ -39,4 +39,22 @@ return [
         'api_key' => env('BUNNY_API_KEY'),
         'library_id' => env('BUNNY_LIBRARY_ID'),
     ],
+    /*
+    |--------------------------------------------------------------------------
+    | Default Field Mapping
+    |--------------------------------------------------------------------------
+    |
+    | Define the default database columns for imported video fields.
+    | Set a column to 'false' or leave it out if you don't want to import it.
+    |
+    */
+    'mapping' => [
+        'platform' => 'platform',
+        'id' => 'external_id',
+        'title' => 'title',
+        'description' => 'description',
+        'url' => 'url',
+        'thumbnail' => 'thumbnail',
+        'duration' => 'duration',
+    ],
 ];
