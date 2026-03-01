@@ -394,8 +394,7 @@ class ImportVideosAction extends Action
 
             $modelInstance = new $modelClass;
             $table = $modelInstance->getTable();
-            $connection = $modelInstance->getConnectionName();
-            $schema = Schema::connection($connection);
+            $schema = $modelInstance->getConnection()->getSchemaBuilder();
 
             foreach ($videosData as $video) {
                 if (! in_array($video['id'], $selectedIds)) {
@@ -408,18 +407,21 @@ class ImportVideosAction extends Action
                     $dbCol = $map['database_column'] ?? null;
                     $apiField = $map['api_field'] ?? null;
 
-                    if (! is_string($dbCol) || empty($dbCol) || ! is_string($apiField) || empty($apiField)) {
+                    if (! is_string($dbCol) || empty($dbCol) || $dbCol === 'false' || ! is_string($apiField) || empty($apiField)) {
                         continue;
                     }
 
                     $importData[$dbCol] = $video[$apiField] ?? null;
                 }
 
-                // Platform helper: Only add if it's a valid string and exists in the table structure
-                if (is_string($platformCol) && ! empty($platformCol) && ! isset($importData[$platformCol])) {
-                    if ($schema->hasColumn($table, $platformCol)) {
-                        $importData[$platformCol] = $platform;
-                    }
+                // Platform helper: Strict validation
+                $shouldAddPlatform = is_string($platformCol) && 
+                                    ! empty($platformCol) && 
+                                    $platformCol !== 'false' && 
+                                    ! isset($importData[$platformCol]);
+
+                if ($shouldAddPlatform && $schema->hasColumn($table, $platformCol)) {
+                    $importData[$platformCol] = $platform;
                 }
 
                 // Detect ID column from active mapping
@@ -429,14 +431,25 @@ class ImportVideosAction extends Action
                 $query = $modelClass::query();
                 $hasUniqueFilters = false;
                 
-                // Apply platform filter only if column exists
-                if (is_string($platformCol) && ! empty($platformCol) && $schema->hasColumn($table, $platformCol)) {
+                // Apply platform filter with absolute certainty
+                $canFilterPlatform = is_string($platformCol) && 
+                                     ! empty($platformCol) && 
+                                     $platformCol !== 'false' && 
+                                     $schema->hasColumn($table, $platformCol);
+
+                if ($canFilterPlatform) {
                     $query->where($platformCol, $platform);
                     $hasUniqueFilters = true;
                 }
 
-                // Apply ID filter only if column exists and we have data for it
-                if (is_string($externalIdCol) && ! empty($externalIdCol) && $schema->hasColumn($table, $externalIdCol) && isset($importData[$externalIdCol])) {
+                // Apply ID filter with absolute certainty
+                $canFilterId = is_string($externalIdCol) && 
+                               ! empty($externalIdCol) && 
+                               $externalIdCol !== 'false' && 
+                               $schema->hasColumn($table, $externalIdCol) && 
+                               isset($importData[$externalIdCol]);
+
+                if ($canFilterId) {
                     $query->where($externalIdCol, $importData[$externalIdCol]);
                     $hasUniqueFilters = true;
                 }
