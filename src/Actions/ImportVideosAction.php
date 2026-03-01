@@ -5,20 +5,20 @@ namespace MuhammadKazimSadiq\FilamentVideoImporter\Actions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Wizard\Step;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
-use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Wizard\Step;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\HtmlString;
 use MuhammadKazimSadiq\FilamentVideoImporter\Jobs\ImportVideosJob;
 use MuhammadKazimSadiq\FilamentVideoImporter\Providers\BunnyProvider;
 use MuhammadKazimSadiq\FilamentVideoImporter\Providers\VimeoProvider;
 use MuhammadKazimSadiq\FilamentVideoImporter\Providers\YouTubeProvider;
-use Illuminate\Support\HtmlString;
 
 class ImportVideosAction extends Action
 {
@@ -30,6 +30,7 @@ class ImportVideosAction extends Action
 
         return $this;
     }
+
     public static function getDefaultName(): ?string
     {
         return 'import_videos';
@@ -101,8 +102,8 @@ class ImportVideosAction extends Action
     {
         return Step::make('source')
             ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.source.label'))
-            ->hidden(fn (Get $get) => 
-                ! $get('platform') || 
+            ->hidden(
+                fn (Get $get) => ! $get('platform') ||
                 ($get('platform') === 'bunny' && $get('fetch_type') === 'source')
             )
             ->schema([
@@ -127,22 +128,28 @@ class ImportVideosAction extends Action
                     ->live(onBlur: true),
 
                 Select::make('source_identifier')
-                    ->label(fn (Get $get) => match($get('platform')) {
+                    ->label(fn (Get $get) => match ($get('platform')) {
                         'youtube' => __('filament-video-importer::video-importer.actions.import_videos.wizard.source.fields.source_identifier.youtube'),
                         'vimeo' => __('filament-video-importer::video-importer.actions.import_videos.wizard.source.fields.source_identifier.vimeo'),
                         default => 'Source',
                     })
                     ->options(function (Get $get) {
                         $platform = $get('platform');
+
                         try {
                             if ($platform === 'youtube') {
-                                if (! $get('fetch_from_channel')) return [];
+                                if (! $get('fetch_from_channel')) {
+                                    return [];
+                                }
                                 $channel = $get('channel_identifier');
-                                if (! $channel) return [];
-                                return (new YouTubeProvider())->getPlaylists($channel);
+                                if (! $channel) {
+                                    return [];
+                                }
+
+                                return (new YouTubeProvider)->getPlaylists($channel);
                             }
                             if ($platform === 'vimeo') {
-                                return (new VimeoProvider())->getFolders();
+                                return (new VimeoProvider)->getFolders();
                             }
                         } catch (\Exception $e) {
                             Notification::make()
@@ -150,8 +157,10 @@ class ImportVideosAction extends Action
                                 ->body($e->getMessage())
                                 ->danger()
                                 ->send();
+
                             return [];
                         }
+
                         return [];
                     })
                     ->required(fn (Get $get) => ($get('fetch_type') === 'source' && $get('platform') === 'vimeo') || ($get('fetch_type') === 'source' && $get('platform') === 'youtube' && $get('fetch_from_channel')))
@@ -188,7 +197,7 @@ class ImportVideosAction extends Action
                         $fetchType = $get('fetch_type');
                         $singleIds = $get('single_video_ids');
                         $search = $get('video_search');
-                        
+
                         // Resolve the correct source ID based on the YouTube discovery logic or direct input
                         $source = $get('source_identifier');
                         if ($platform === 'youtube' && $fetchType === 'source' && ! $get('fetch_from_channel')) {
@@ -209,13 +218,15 @@ class ImportVideosAction extends Action
 
                         if (! $videos) {
                             $provider = match ($platform) {
-                                'youtube' => new YouTubeProvider(),
-                                'vimeo' => new VimeoProvider(),
-                                'bunny' => new BunnyProvider(),
+                                'youtube' => new YouTubeProvider,
+                                'vimeo' => new VimeoProvider,
+                                'bunny' => new BunnyProvider,
                                 default => null,
                             };
 
-                            if (! $provider) return [];
+                            if (! $provider) {
+                                return [];
+                            }
 
                             try {
                                 if ($fetchType === 'video') {
@@ -236,9 +247,10 @@ class ImportVideosAction extends Action
                                     ->body($e->getMessage())
                                     ->danger()
                                     ->send();
+
                                 return [];
                             }
-                            
+
                             session()->put($cacheKey, $videos);
                             // Also keep the latest for mapping
                             session()->put('filament_video_importer_data', $videos);
@@ -246,14 +258,17 @@ class ImportVideosAction extends Action
 
                         return collect($videos)
                             ->filter(function ($video) use ($search) {
-                                if (! $search) return true;
-                                return str_contains(strtolower($video['title']), strtolower($search)) || 
+                                if (! $search) {
+                                    return true;
+                                }
+
+                                return str_contains(strtolower($video['title']), strtolower($search)) ||
                                        str_contains(strtolower($video['id']), strtolower($search));
                             })
                             ->mapWithKeys(function ($video) {
-                                $duration = $video['duration'] ? gmdate("H:i:s", (int) $video['duration']) : null;
-                                $durationLabel = $duration ? "<span class='text-xs text-gray-400'>{$duration}</span>" : "";
-                                
+                                $duration = $video['duration'] ? gmdate('H:i:s', (int) $video['duration']) : null;
+                                $durationLabel = $duration ? "<span class='text-xs text-gray-400'>{$duration}</span>" : '';
+
                                 $label = "<div class='flex items-center gap-3 p-1 w-full'>
                                     <img src='{$video['thumbnail']}' class='w-16 h-10 object-cover rounded shadow-sm shrink-0' />
                                     <div class='flex flex-col min-w-0 flex-1'>
@@ -286,13 +301,13 @@ class ImportVideosAction extends Action
     {
         return Step::make('mapping')
             ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.label'))
-                ->schema([
-                    Repeater::make('mapping')
-                        ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.mapping'))
-                        ->table([
-                            TableColumn::make(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.database_column')),
-                            TableColumn::make(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.api_field')),
-                        ])
+            ->schema([
+                Repeater::make('mapping')
+                    ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.mapping'))
+                    ->table([
+                        TableColumn::make(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.database_column')),
+                        TableColumn::make(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.api_field')),
+                    ])
                     ->schema([
                         Select::make('database_column')
                             ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.mapping.fields.database_column'))
@@ -311,7 +326,7 @@ class ImportVideosAction extends Action
                     ])
                     ->default(function () {
                         $configMapping = config('video-importer.mapping', []);
-                        
+
                         return collect($configMapping)
                             ->map(fn ($dbCol, $apiField) => [
                                 'database_column' => $dbCol,
@@ -330,7 +345,7 @@ class ImportVideosAction extends Action
             return [];
         }
 
-        $model = new $modelClass();
+        $model = new $modelClass;
         $table = $model->getTable();
 
         $columns = Schema::getColumnListing($table);
@@ -358,6 +373,7 @@ class ImportVideosAction extends Action
         }
 
         $firstVideo = $videos[0];
+
         return collect(array_keys($firstVideo))
             ->mapWithKeys(fn ($key) => [$key => $key])
             ->toArray();
@@ -369,7 +385,7 @@ class ImportVideosAction extends Action
         $selectedIds = $data['selected_videos'];
         $mapping = $data['mapping'] ?? [];
         $videosData = session()->get('filament_video_importer_data', []);
-        
+
         $modelClass = config('video-importer.model');
         $importedCount = 0;
 
@@ -415,9 +431,9 @@ class ImportVideosAction extends Action
                 }
 
                 // Platform helper: Strict validation
-                $shouldAddPlatform = is_string($platformCol) && 
-                                    ! empty($platformCol) && 
-                                    $platformCol !== 'false' && 
+                $shouldAddPlatform = is_string($platformCol) &&
+                                    ! empty($platformCol) &&
+                                    $platformCol !== 'false' &&
                                     ! isset($importData[$platformCol]);
 
                 if ($shouldAddPlatform && $schema->hasColumn($table, $platformCol)) {
@@ -427,14 +443,14 @@ class ImportVideosAction extends Action
                 // Detect ID column from active mapping
                 $idMap = collect($mapping)->firstWhere('api_field', $idField);
                 $externalIdCol = $idMap['database_column'] ?? null;
-                
+
                 $query = $modelClass::query();
                 $hasUniqueFilters = false;
-                
+
                 // Apply platform filter with absolute certainty
-                $canFilterPlatform = is_string($platformCol) && 
-                                     ! empty($platformCol) && 
-                                     $platformCol !== 'false' && 
+                $canFilterPlatform = is_string($platformCol) &&
+                                     ! empty($platformCol) &&
+                                     $platformCol !== 'false' &&
                                      $schema->hasColumn($table, $platformCol);
 
                 if ($canFilterPlatform) {
@@ -443,10 +459,10 @@ class ImportVideosAction extends Action
                 }
 
                 // Apply ID filter with absolute certainty
-                $canFilterId = is_string($externalIdCol) && 
-                               ! empty($externalIdCol) && 
-                               $externalIdCol !== 'false' && 
-                               $schema->hasColumn($table, $externalIdCol) && 
+                $canFilterId = is_string($externalIdCol) &&
+                               ! empty($externalIdCol) &&
+                               $externalIdCol !== 'false' &&
+                               $schema->hasColumn($table, $externalIdCol) &&
                                isset($importData[$externalIdCol]);
 
                 if ($canFilterId) {

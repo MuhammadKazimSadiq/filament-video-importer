@@ -53,7 +53,9 @@ class YouTubeProvider extends AbstractProvider
     public function getVideo(string $id): ?array
     {
         $apiKey = $this->getConfig('api_key');
-        if (! $apiKey) return null;
+        if (! $apiKey) {
+            return null;
+        }
 
         $response = Http::get('https://www.googleapis.com/youtube/v3/videos', [
             'part' => 'snippet,contentDetails',
@@ -61,10 +63,14 @@ class YouTubeProvider extends AbstractProvider
             'key' => $apiKey,
         ]);
 
-        if ($response->failed()) return null;
+        if ($response->failed()) {
+            return null;
+        }
 
         $item = $response->json()['items'][0] ?? null;
-        if (! $item) return null;
+        if (! $item) {
+            return null;
+        }
 
         $snippet = $item['snippet'];
         $contentDetails = $item['contentDetails'] ?? null;
@@ -107,7 +113,9 @@ class YouTubeProvider extends AbstractProvider
 
             $data = $response->json();
             $items = $data['items'] ?? [];
-            if (empty($items)) break;
+            if (empty($items)) {
+                break;
+            }
 
             $videoIds = collect($items)->map(fn ($item) => $item['snippet']['resourceId']['videoId'] ?? '')->filter()->implode(',');
 
@@ -122,12 +130,14 @@ class YouTubeProvider extends AbstractProvider
 
             foreach ($items as $item) {
                 $snippet = $item['snippet'] ?? null;
-                if (! $snippet) continue;
+                if (! $snippet) {
+                    continue;
+                }
 
                 $videoId = $snippet['resourceId']['videoId'] ?? '';
                 $videoDetails = $detailsData->get($videoId);
                 $videoSnippet = $videoDetails['snippet'] ?? $snippet;
-                
+
                 $allItems[] = [
                     'id' => $videoId,
                     'title' => $videoSnippet['title'] ?? '',
@@ -173,13 +183,15 @@ class YouTubeProvider extends AbstractProvider
         if (! $channelId) {
             throw new Exception('Channel not found on YouTube.');
         }
+
         return $channelId;
     }
-    
+
     protected function parseDuration(string $duration): int
     {
         try {
             $interval = new \DateInterval($duration);
+
             return ($interval->h * 3600) + ($interval->i * 60) + $interval->s;
         } catch (\Exception $e) {
             return 0;

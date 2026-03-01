@@ -52,13 +52,17 @@ class BunnyProvider extends AbstractProvider
         $apiKey = $this->getConfig('api_key');
         $libraryId = $this->getConfig('library_id');
 
-        if (! $apiKey || ! $libraryId) return null;
+        if (! $apiKey || ! $libraryId) {
+            return null;
+        }
 
         $response = Http::withHeaders([
             'AccessKey' => $apiKey,
         ])->get("https://video.bunnycdn.com/library/{$libraryId}/videos/{$id}");
 
-        if ($response->failed()) return null;
+        if ($response->failed()) {
+            return null;
+        }
 
         return $this->mapVideo($response->json(), $libraryId);
     }

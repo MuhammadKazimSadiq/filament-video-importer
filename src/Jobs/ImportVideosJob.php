@@ -2,16 +2,19 @@
 
 namespace MuhammadKazimSadiq\FilamentVideoImporter\Jobs;
 
+use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Filament\Notifications\Notification;
 
 class ImportVideosJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+    use SerializesModels;
 
     public function __construct(
         protected string $platform,
@@ -29,7 +32,7 @@ class ImportVideosJob implements ShouldQueue
         $mappingConfig = config('video-importer.mapping', []);
         $platformCol = $mappingConfig['platform'] ?? null;
         $idField = $mappingConfig['id'] ?? 'id';
-        
+
         $modelInstance = new ($this->modelClass);
         $table = $modelInstance->getTable();
         $schema = $modelInstance->getConnection()->getSchemaBuilder();
@@ -53,9 +56,9 @@ class ImportVideosJob implements ShouldQueue
             }
 
             // Platform helper: Strict validation
-            $shouldAddPlatform = is_string($platformCol) && 
-                                ! empty($platformCol) && 
-                                $platformCol !== 'false' && 
+            $shouldAddPlatform = is_string($platformCol) &&
+                                ! empty($platformCol) &&
+                                $platformCol !== 'false' &&
                                 ! isset($importData[$platformCol]);
 
             if ($shouldAddPlatform && $schema->hasColumn($table, $platformCol)) {
@@ -65,14 +68,14 @@ class ImportVideosJob implements ShouldQueue
             // Detect ID column from active mapping
             $idMap = collect($this->mapping)->firstWhere('api_field', $idField);
             $externalIdCol = $idMap['database_column'] ?? null;
-            
+
             $query = ($this->modelClass)::query();
             $hasUniqueFilters = false;
-            
+
             // Apply platform filter with absolute certainty
-            $canFilterPlatform = is_string($platformCol) && 
-                                 ! empty($platformCol) && 
-                                 $platformCol !== 'false' && 
+            $canFilterPlatform = is_string($platformCol) &&
+                                 ! empty($platformCol) &&
+                                 $platformCol !== 'false' &&
                                  $schema->hasColumn($table, $platformCol);
 
             if ($canFilterPlatform) {
@@ -81,10 +84,10 @@ class ImportVideosJob implements ShouldQueue
             }
 
             // Apply ID filter with absolute certainty
-            $canFilterId = is_string($externalIdCol) && 
-                           ! empty($externalIdCol) && 
-                           $externalIdCol !== 'false' && 
-                           $schema->hasColumn($table, $externalIdCol) && 
+            $canFilterId = is_string($externalIdCol) &&
+                           ! empty($externalIdCol) &&
+                           $externalIdCol !== 'false' &&
+                           $schema->hasColumn($table, $externalIdCol) &&
                            isset($importData[$externalIdCol]);
 
             if ($canFilterId) {

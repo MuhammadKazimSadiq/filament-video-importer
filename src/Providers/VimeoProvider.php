@@ -69,14 +69,18 @@ class VimeoProvider extends AbstractProvider
     public function getVideo(string $id): ?array
     {
         $accessToken = $this->getConfig('access_token');
-        if (! $accessToken) return null;
+        if (! $accessToken) {
+            return null;
+        }
 
         $response = Http::withToken($accessToken)
             ->get("https://api.vimeo.com/videos/{$id}", [
                 'fields' => 'uri,name,description,link,duration,pictures,width,height,player_embed_url,created_time,modified_time',
             ]);
 
-        if ($response->failed()) return null;
+        if ($response->failed()) {
+            return null;
+        }
 
         return $this->mapVideo($response->json());
     }
@@ -84,11 +88,11 @@ class VimeoProvider extends AbstractProvider
     protected function mapVideo(array $video): array
     {
         $externalId = str_replace('/videos/', '', $video['uri']);
-        
+
         $thumbnail = null;
         if (! empty($video['pictures']['sizes'])) {
             // Find a size closest to 640px width for optimal list performance
-            $optimizedSize = collect($video['pictures']['sizes'])->first(fn ($size) => $size['width'] >= 640) 
+            $optimizedSize = collect($video['pictures']['sizes'])->first(fn ($size) => $size['width'] >= 640)
                 ?? end($video['pictures']['sizes']);
             $thumbnail = $optimizedSize['link'] ?? null;
         }
