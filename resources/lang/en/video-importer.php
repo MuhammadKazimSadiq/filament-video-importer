@@ -24,10 +24,12 @@ return [
                 'source' => [
                     'label' => 'Select Source',
                     'fields' => [
+                        'fetch_from_channel' => 'Fetch playlists from channel',
                         'channel_identifier' => 'Channel Handle or ID',
+                        'playlist_id' => 'Playlist ID',
                         'source_identifier' => [
-                            'youtube' => 'Playlist',
-                            'vimeo' => 'Folder',
+                            'youtube' => 'Select Playlist',
+                            'vimeo' => 'Select Folder',
                         ],
                         'single_video_ids' => 'Video IDs (comma-separated)',
                     ],

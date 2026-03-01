@@ -3,6 +3,7 @@
 namespace MuhammadKazimSadiq\FilamentVideoImporter\Actions;
 
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -63,6 +64,13 @@ class ImportVideosAction extends Action
                         $set('source_identifier', null);
                         $set('selected_videos', []);
                         $set('fetch_type', 'source');
+                        // Clear caches
+                        $sessionKeys = array_keys(session()->all());
+                        foreach ($sessionKeys as $key) {
+                            if (str_starts_with($key, 'fvi_cache_')) {
+                                session()->forget($key);
+                            }
+                        }
                     }),
 
                 Select::make('fetch_type')
@@ -84,15 +92,27 @@ class ImportVideosAction extends Action
             ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.source.label'))
             ->hidden(fn (Get $get) => 
                 ! $get('platform') || 
-                ($get('platform') === 'bunny' && $get('fetch_type') === 'source') ||
-                ($get('fetch_type') === 'video')
+                ($get('platform') === 'bunny' && $get('fetch_type') === 'source')
             )
             ->schema([
+                Checkbox::make('fetch_from_channel')
+                    ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.source.fields.fetch_from_channel'))
+                    ->visible(fn (Get $get) => $get('platform') === 'youtube' && $get('fetch_type') === 'source')
+                    ->default(false)
+                    ->live(),
+
                 TextInput::make('channel_identifier')
                     ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.source.fields.channel_identifier'))
-                    ->visible(fn (Get $get) => $get('platform') === 'youtube' && $get('fetch_type') === 'source')
-                    ->required(fn (Get $get) => $get('platform') === 'youtube' && $get('fetch_type') === 'source')
+                    ->visible(fn (Get $get) => $get('platform') === 'youtube' && $get('fetch_type') === 'source' && $get('fetch_from_channel'))
+                    ->required(fn (Get $get) => $get('platform') === 'youtube' && $get('fetch_type') === 'source' && $get('fetch_from_channel'))
                     ->placeholder('e.g. @YouTubeHandle or UC...')
+                    ->live(onBlur: true),
+
+                TextInput::make('manual_playlist_id')
+                    ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.source.fields.playlist_id'))
+                    ->visible(fn (Get $get) => $get('platform') === 'youtube' && $get('fetch_type') === 'source' && ! $get('fetch_from_channel'))
+                    ->required(fn (Get $get) => $get('platform') === 'youtube' && $get('fetch_type') === 'source' && ! $get('fetch_from_channel'))
+                    ->placeholder('Enter Playlist ID')
                     ->live(onBlur: true),
 
                 Select::make('source_identifier')
@@ -105,6 +125,7 @@ class ImportVideosAction extends Action
                         $platform = $get('platform');
                         try {
                             if ($platform === 'youtube') {
+                                if (! $get('fetch_from_channel')) return [];
                                 $channel = $get('channel_identifier');
                                 if (! $channel) return [];
                                 return (new YouTubeProvider())->getPlaylists($channel);
@@ -122,11 +143,11 @@ class ImportVideosAction extends Action
                         }
                         return [];
                     })
-                    ->required(fn (Get $get) => $get('fetch_type') === 'source')
+                    ->required(fn (Get $get) => ($get('fetch_type') === 'source' && $get('platform') === 'vimeo') || ($get('fetch_type') === 'source' && $get('platform') === 'youtube' && $get('fetch_from_channel')))
                     ->native(false)
                     ->searchable()
                     ->live()
-                    ->visible(fn (Get $get) => $get('fetch_type') === 'source'),
+                    ->visible(fn (Get $get) => ($get('fetch_type') === 'source' && $get('platform') === 'vimeo') || ($get('fetch_type') === 'source' && $get('platform') === 'youtube' && $get('fetch_from_channel'))),
 
                 TextInput::make('single_video_ids')
                     ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.source.fields.single_video_ids'))
@@ -146,9 +167,14 @@ class ImportVideosAction extends Action
                     ->label(__('filament-video-importer::video-importer.actions.import_videos.wizard.videos.fields.videos'))
                     ->options(function (Get $get) {
                         $platform = $get('platform');
-                        $source = $get('source_identifier');
                         $fetchType = $get('fetch_type');
                         $singleIds = $get('single_video_ids');
+                        
+                        // Resolve the correct source ID based on the YouTube discovery logic or direct input
+                        $source = $get('source_identifier');
+                        if ($platform === 'youtube' && $fetchType === 'source' && ! $get('fetch_from_channel')) {
+                            $source = $get('manual_playlist_id');
+                        }
 
                         if ($platform !== 'bunny' && $fetchType === 'source' && ! $source) {
                             return [];
@@ -158,52 +184,62 @@ class ImportVideosAction extends Action
                             return [];
                         }
 
-                        $provider = match ($platform) {
-                            'youtube' => new YouTubeProvider(),
-                            'vimeo' => new VimeoProvider(),
-                            'bunny' => new BunnyProvider(),
-                            default => null,
-                        };
+                        // Performance: Cache the results in session to avoid redundant API calls on every checkbox toggle
+                        $cacheKey = "fvi_cache_{$platform}_" . md5($source . $fetchType . $singleIds);
+                        $videos = session()->get($cacheKey);
 
-                        if (! $provider) return [];
+                        if (! $videos) {
+                            $provider = match ($platform) {
+                                'youtube' => new YouTubeProvider(),
+                                'vimeo' => new VimeoProvider(),
+                                'bunny' => new BunnyProvider(),
+                                default => null,
+                            };
 
-                        try {
-                            if ($fetchType === 'video') {
-                                $ids = explode(',', $singleIds);
-                                $videos = [];
-                                foreach ($ids as $id) {
-                                    $videoData = $provider->getVideo(trim($id));
-                                    if ($videoData) {
-                                        $videos[] = $videoData;
+                            if (! $provider) return [];
+
+                            try {
+                                if ($fetchType === 'video') {
+                                    $ids = explode(',', $singleIds);
+                                    $videos = [];
+                                    foreach ($ids as $id) {
+                                        $videoData = $provider->getVideo(trim($id));
+                                        if ($videoData) {
+                                            $videos[] = $videoData;
+                                        }
                                     }
+                                } else {
+                                    $videos = $provider->getVideos($source ?? '');
                                 }
-                            } else {
-                                $videos = $provider->getVideos($source ?? '');
+                            } catch (\Exception $e) {
+                                Notification::make()
+                                    ->title('Error fetching videos')
+                                    ->body($e->getMessage())
+                                    ->danger()
+                                    ->send();
+                                return [];
                             }
-                        } catch (\Exception $e) {
-                            Notification::make()
-                                ->title('Error fetching videos')
-                                ->body($e->getMessage())
-                                ->danger()
-                                ->send();
-                            return [];
+                            
+                            session()->put($cacheKey, $videos);
+                            // Also keep the latest for mapping
+                            session()->put('filament_video_importer_data', $videos);
                         }
-                        
-                        // Store full data in session for mapping step
-                        session()->put('filament_video_importer_data', $videos);
 
                         return collect($videos)->mapWithKeys(function ($video) {
                             $duration = $video['duration'] ? gmdate("H:i:s", (int) $video['duration']) : null;
                             $durationLabel = $duration ? "<span class='text-xs text-gray-400'>{$duration}</span>" : "";
                             
-                            $label = "<div class='flex items-center gap-4 p-2 transition-all duration-200 hover:bg-gray-50/50 rounded-lg group'>
+                            $label = "<div class='flex items-center gap-3 p-2 transition-all duration-200 hover:bg-gray-50/50 rounded-lg group border border-transparent hover:border-gray-100'>
                                 <div class='relative shrink-0'>
-                                    <img src='{$video['thumbnail']}' class='w-24 h-14 object-cover rounded-md shadow-sm border border-gray-100' />
-                                    <div class='absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity rounded-md'></div>
+                                    <img src='{$video['thumbnail']}' class='w-20 h-12 object-cover rounded shadow-sm' />
+                                    <div class='absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity rounded'></div>
                                 </div>
-                                <div class='flex flex-col min-w-0'>
-                                    <span class='font-medium text-sm truncate leading-tight'>{$video['title']}</span>
-                                    {$durationLabel}
+                                <div class='flex flex-col min-w-0 flex-1'>
+                                    <div class='flex items-center justify-between gap-4'>
+                                        <span class='font-medium text-[13px] truncate leading-tight'>{$video['title']}</span>
+                                        {$durationLabel}
+                                    </div>
+                                    <span class='text-[10px] text-gray-400 mt-1 truncate'>Id: {$video['id']}</span>
                                 </div>
                             </div>";
 
@@ -212,7 +248,13 @@ class ImportVideosAction extends Action
                     })
                     ->allowHtml()
                     ->required()
-                    ->columns(1)
+                    ->columns([
+                        'default' => 1,
+                        'lg' => 2,
+                    ])
+                    ->extraAttributes([
+                        'class' => 'max-h-[50vh] overflow-y-auto px-2 py-1',
+                    ])
                     ->gridDirection('vertical')
                     ->live(),
             ]);
@@ -238,6 +280,9 @@ class ImportVideosAction extends Action
                             ->native(false),
                     ])
                     ->columns(2)
+                    ->extraAttributes([
+                        'class' => 'max-h-[50vh] overflow-y-auto px-2 py-1',
+                    ])
                     ->default([
                         ['database_column' => 'title', 'api_field' => 'title'],
                         ['database_column' => 'description', 'api_field' => 'description'],

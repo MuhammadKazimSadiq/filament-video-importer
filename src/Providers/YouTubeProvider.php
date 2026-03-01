@@ -39,7 +39,7 @@ class YouTubeProvider extends AbstractProvider
 
         $result = [];
         foreach ($playlists as $playlist) {
-            $result[$playlist['snippet']['title']] = $playlist['id'];
+            $result[$playlist['id']] = $playlist['snippet']['title'];
         }
 
         return $result;
@@ -93,7 +93,7 @@ class YouTubeProvider extends AbstractProvider
         do {
             $response = Http::get('https://www.googleapis.com/youtube/v3/playlistItems', [
                 'part' => 'snippet,contentDetails',
-                'playlistId' => $sourceIdentifier,
+                'playlistId' => trim($sourceIdentifier),
                 'key' => $apiKey,
                 'maxResults' => 50,
                 'pageToken' => $pageToken,

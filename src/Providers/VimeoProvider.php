@@ -34,7 +34,7 @@ class VimeoProvider extends AbstractProvider
 
         $result = [];
         foreach ($folders as $folder) {
-            $result[$folder['name']] = $folder['uri'];
+            $result[$folder['uri']] = $folder['name'];
         }
 
         return $result;
